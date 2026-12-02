@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Face Frame · Expression Booth{% endblock %}
+{% block scripts %}<script defer src="{{ url_for('static', filename='booth.js') }}"></script>{% endblock %}
+{% block content %}
+<main class="shell play" id="booth" data-check-url="{{ url_for('check_photo', round_id=round_id, target=target) }}">
+  <div class="intro">
+    <h1>Make a face<span>.</span></h1>
+    <p>Match the expression on your card. The booth will snap your photo after the countdown.</p>
+  </div>
+  <div class="booth-layout">
+    <section class="camera-panel" aria-labelledby="camera-heading">
+      <div class="panel-heading">
+        <h2 id="camera-heading">Viewfinder</h2>
+        <span id="camera-status" class="camera-status">Camera off</span>
+      </div>
+      <div class="viewfinder">
+        <div class="camera-art" id="camera-art" aria-hidden="true">
+          <i class="shutter"></i><i class="camera-body"></i><i class="lens"></i><i class="flash"></i>
+        </div>
+        <video id="video" autoplay playsinline muted hidden aria-label="Live camera preview"></video>
+        <canvas id="photo" hidden aria-label="Your captured photo" role="img"></canvas>
+        <div class="frame-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <span id="count" hidden aria-hidden="true"></span>
+        <span id="stamp" hidden aria-hidden="true"></span>
+      </div>
+      <div class="controls">
+        <div role="status" aria-live="polite" aria-atomic="true">
+          <strong id="status-title">Ready when you are.</strong>
+          <p id="status-detail">Enable your camera to line up your shot.</p>
+        </div>
+        <div class="buttons">
+          <button class="primary" id="action" type="button" disabled>Enable camera</button>
+          <button class="secondary" id="cancel" type="button" hidden>Cancel</button>
+          <a class="primary" id="next" href="{{ url_for('play', previous=target) }}" hidden>New round</a>
+        </div>
+      </div>
+      <noscript>Turn on JavaScript in your browser to use the camera.</noscript>
+    </section>
+    <aside class="prompt-card {{ target }}" aria-labelledby="expression">
+      <h2 class="card-kicker">Your expression</h2>
+      <div class="portrait" aria-hidden="true">
+        <div class="face"><i class="eyes"></i><i class="mouth"></i></div>
+      </div>
+      <div class="card-copy">
+        <h3 id="expression">{{ target | capitalize }}</h3>
+        <p>{{ cue }}</p>
+      </div>
+    </aside>
+  </div>
+</main>
+{% endblock %}
