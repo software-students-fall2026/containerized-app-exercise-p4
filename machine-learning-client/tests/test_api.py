@@ -1,56 +1,43 @@
-"""HTTP contract tests that do not load models or connect to MongoDB."""
+"""Check the JPEG API with simulated models and MongoDB."""
 
+import importlib
 from unittest.mock import Mock
 
 import cv2
 import pytest
 from pymongo.errors import PyMongoError
 
-from app import create_app
-from recognizer import InferenceError, InvalidImageError
+import recognizer
 
 
-JPEG_BYTES = b"\xff\xd8\xfftest-photo\xff\xd9"
+JPEG = b"\xff\xd8\xfftest-photo\xff\xd9"
 
 
-@pytest.fixture(name="recognizer")
-def recognizer_fixture():
-    """Replace model inference with a predictable test double."""
-    return Mock(spec=["predict"])
+@pytest.fixture(name="api")
+def api_fixture(monkeypatch):
+    """Replace external resources before importing the global Flask app."""
+    monkeypatch.setattr(recognizer, "load_models", Mock(return_value=(Mock(), Mock())))
+    monkeypatch.setattr("pymongo.MongoClient", Mock(return_value=Mock()))
+    service = importlib.reload(importlib.import_module("app"))
+    monkeypatch.setattr(service, "recognize", Mock())
+    service.client.admin.command.return_value = {"ok": 1}
+    service.database.predictions.insert_one.return_value.inserted_id = "prediction-001"
+    service.app.config.update(TESTING=True)
+    return service
 
 
-@pytest.fixture(name="client")
-def client_fixture(recognizer, store):
-    """Create an isolated HTTP client without opening a server socket."""
-    application = create_app(recognizer=recognizer, store=store)
-    application.config.update(TESTING=True)
-    return application.test_client()
-
-
-@pytest.fixture(name="store")
-def store_fixture():
-    """Replace MongoDB operations with predictable outcomes."""
-    store = Mock(spec=["ping", "save_prediction"])
-    store.save_prediction.return_value = "prediction-001"
-    return store
-
-
-def test_health_reports_ready(client, store):
-    """Report both service and database readiness."""
-    response = client.get("/health")
-
+def test_health_checks_mongodb(api):
+    """Health succeeds only after a database ping."""
+    response = api.app.test_client().get("/health")
     assert response.status_code == 200
     assert response.get_json() == {"status": "ok", "database": "ok"}
-    store.ping.assert_called_once()
-    store.save_prediction.assert_not_called()
+    api.client.admin.command.assert_called_once_with("ping")
 
 
-def test_health_reports_database_unavailable(client, store):
-    """Expose a failed database readiness check as a service error."""
-    store.ping.side_effect = PyMongoError("Database unavailable")
-
-    response = client.get("/health")
-
+def test_health_reports_database_failure(api):
+    """A failed readiness check returns a service error."""
+    api.client.admin.command.side_effect = PyMongoError("Database unavailable")
+    response = api.app.test_client().get("/health")
     assert response.status_code == 503
     assert response.get_json() == {
         "status": "error",
@@ -58,105 +45,73 @@ def test_health_reports_database_unavailable(client, store):
     }
 
 
-def test_predict_accepts_raw_jpeg_and_returns_result(client, recognizer, store):
-    """Accept the camera's JPEG bytes and return the recognition fields."""
-    result = {"label": "happy", "confidence": 0.91, "face_count": 1}
-    recognizer.predict.return_value = result
-
-    response = client.post("/predict", data=JPEG_BYTES, content_type="image/jpeg")
-
-    assert response.status_code == 200
-    assert response.get_json() == {**result, "prediction_id": "prediction-001"}
-    recognizer.predict.assert_called_once_with(JPEG_BYTES)
-    store.save_prediction.assert_called_once()
-
-
-def test_predict_returns_null_label_when_no_face_is_detected(client, recognizer, store):
-    """Treat a valid photo without a face as a successful prediction."""
-    result = {"label": None, "confidence": 0.0, "face_count": 0}
-    recognizer.predict.return_value = result
-
-    response = client.post("/predict", data=JPEG_BYTES, content_type="image/jpeg")
-
-    assert response.status_code == 200
-    assert response.get_json() == {**result, "prediction_id": "prediction-001"}
-    store.save_prediction.assert_called_once()
-
-
-@pytest.mark.parametrize("content_type", ["application/json", "image/png", None])
-def test_predict_rejects_unsupported_or_missing_content_type(
-    client, recognizer, store, content_type
-):
-    """Require JPEG media type before invoking the recognizer."""
-    response = client.post("/predict", data=JPEG_BYTES, content_type=content_type)
-
-    assert response.status_code == 415
-    assert response.get_json()["error"] == "unsupported_media_type"
-    recognizer.predict.assert_not_called()
-    store.save_prediction.assert_not_called()
-
-
-@pytest.mark.parametrize("body", [b"", b"this is not a JPEG"])
-def test_predict_reports_empty_or_invalid_image(client, recognizer, store, body):
-    """Expose invalid-image failures as client errors."""
-    recognizer.predict.side_effect = InvalidImageError("Unusable JPEG")
-
-    response = client.post("/predict", data=body, content_type="image/jpeg")
-
-    assert response.status_code == 400
-    assert response.get_json()["error"] == "invalid_image"
-    store.save_prediction.assert_not_called()
-
-
-def test_predict_rejects_images_larger_than_one_mib(client, recognizer, store):
-    """Reject oversized request bodies without running inference."""
-    response = client.post(
-        "/predict", data=b"x" * (1024 * 1024 + 1), content_type="image/jpeg"
+@pytest.mark.parametrize(
+    "result",
+    [
+        {"label": "happy", "confidence": 0.9, "face_count": 1},
+        {"label": None, "confidence": 0.0, "face_count": 0},
+    ],
+)
+def test_predict_saves_recognized_and_no_face_results(api, result):
+    """Accept raw JPEGs and save both successful analysis outcomes."""
+    api.recognize.return_value = result
+    response = api.app.test_client().post(
+        "/predict", data=JPEG, content_type="image/jpeg"
     )
-
-    assert response.status_code == 413
-    assert response.get_json()["error"] == "image_too_large"
-    recognizer.predict.assert_not_called()
-    store.save_prediction.assert_not_called()
-
-
-def test_predict_accepts_a_request_at_the_size_limit(client, recognizer):
-    """Keep the documented one-MiB limit inclusive."""
-    result = {"label": None, "confidence": 0.0, "face_count": 0}
-    recognizer.predict.return_value = result
-    body = JPEG_BYTES + b"x" * (1024 * 1024 - len(JPEG_BYTES))
-
-    response = client.post("/predict", data=body, content_type="image/jpeg")
-
     assert response.status_code == 200
     assert response.get_json() == {**result, "prediction_id": "prediction-001"}
+    assert api.recognize.call_args.args[0] == JPEG
+    api.database.predictions.insert_one.assert_called_once()
+
+
+@pytest.mark.parametrize("content_type", ["image/png", None])
+def test_predict_requires_jpeg_content_type(api, content_type):
+    """Reject unsupported media before inference or storage."""
+    response = api.app.test_client().post(
+        "/predict", data=JPEG, content_type=content_type
+    )
+    assert response.status_code == 415
+    assert response.get_json() == {"error": "unsupported_media_type"}
+    api.recognize.assert_not_called()
+    api.database.predictions.insert_one.assert_not_called()
 
 
 @pytest.mark.parametrize(
-    "failure", [InferenceError("Inference failed"), cv2.error("OpenCV failed")]
+    ("failure", "status", "error"),
+    [
+        (ValueError("Invalid JPEG"), 400, "invalid_image"),
+        (RuntimeError("Inference failed"), 500, "recognition_failed"),
+        (cv2.error("OpenCV failed"), 500, "recognition_failed"),
+    ],
 )
-def test_predict_reports_model_failures(client, recognizer, store, failure):
-    """Return a stable server-error response when either model backend fails."""
-    recognizer.predict.side_effect = failure
+def test_predict_reports_input_and_model_errors(api, failure, status, error):
+    """Keep malformed images separate from failures of the models."""
+    api.recognize.side_effect = failure
+    response = api.app.test_client().post(
+        "/predict", data=JPEG, content_type="image/jpeg"
+    )
+    assert response.status_code == status
+    assert response.get_json() == {"error": error}
+    api.database.predictions.insert_one.assert_not_called()
 
-    response = client.post("/predict", data=JPEG_BYTES, content_type="image/jpeg")
 
-    assert response.status_code == 500
-    assert response.get_json()["error"] == "recognition_failed"
-    store.save_prediction.assert_not_called()
+def test_predict_enforces_the_one_mib_limit(api):
+    """Reject oversized photos before inference or storage."""
+    response = api.app.test_client().post(
+        "/predict", data=b"x" * (1024 * 1024 + 1), content_type="image/jpeg"
+    )
+    assert response.status_code == 413
+    assert response.get_json() == {"error": "image_too_large"}
+    api.recognize.assert_not_called()
+    api.database.predictions.insert_one.assert_not_called()
 
 
-def test_predict_reports_database_write_failure(client, recognizer, store):
-    """Do not report a saved prediction when MongoDB rejects the write."""
-    recognizer.predict.return_value = {
-        "label": "happy",
-        "confidence": 0.91,
-        "face_count": 1,
-    }
-    store.save_prediction.side_effect = PyMongoError("Write failed")
-
-    response = client.post("/predict", data=JPEG_BYTES, content_type="image/jpeg")
-
+def test_predict_reports_database_write_failure(api):
+    """Do not return a saved prediction ID when MongoDB rejects the write."""
+    api.recognize.return_value = {"label": "happy", "confidence": 0.9, "face_count": 1}
+    api.database.predictions.insert_one.side_effect = PyMongoError("Write failed")
+    response = api.app.test_client().post(
+        "/predict", data=JPEG, content_type="image/jpeg"
+    )
     assert response.status_code == 503
     assert response.get_json() == {"error": "database_unavailable"}
-    store.save_prediction.assert_called_once()

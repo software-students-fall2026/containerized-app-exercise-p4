@@ -16,8 +16,8 @@ on actual photos and the connection to the web app are verified separately.
 
 The recognizer follows the official Python example's RGB normalization, five
 alignment reference points, input name `data`, and seven-class label order.
-Its similarity transform is implemented using a four-parameter least-squares
-fit. The model's `surprised` class is returned as `surprise` to match the game.
+OpenCV's `estimateAffinePartial2D` aligns the five landmarks before inference.
+The model's `surprised` class is returned as `surprise` to match the game.
 
 For the fixed expression-model SHA in the download script, inspection of the
 ONNX graph shows `label` is produced directly by a final `Gemm` layer; no Softmax

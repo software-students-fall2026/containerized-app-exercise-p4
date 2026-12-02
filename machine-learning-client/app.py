@@ -1,81 +1,63 @@
-"""HTTP interface for the facial expression recognition client."""
+"""Receive camera photos and save their expression results."""
 
 import os
 from datetime import datetime, timezone
 
 import cv2
-from flask import Flask, jsonify, request
+from flask import Flask, request
+from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from recognizer import (
-    MAX_IMAGE_BYTES,
-    ExpressionRecognizer,
-    InferenceError,
-    InvalidImageError,
+from recognizer import MAX_IMAGE_BYTES, load_models, recognize
+from storage import save_prediction
+
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = MAX_IMAGE_BYTES
+client = MongoClient(
+    os.getenv("MONGO_URI", "mongodb://mongodb:27017/project_db"),
+    serverSelectionTimeoutMS=3000,
 )
-from storage import PredictionStore
+database = client.get_default_database()
+detector, classifier = load_models()
 
 
-def create_app(recognizer=None, store=None):
-    """Create the service and load its models once at startup."""
-    app = Flask(__name__)
-    app.config["MAX_CONTENT_LENGTH"] = MAX_IMAGE_BYTES
-    if recognizer is None:
-        recognizer = ExpressionRecognizer()
-    if store is None:
-        uri = os.environ.get("MONGO_URI", "mongodb://mongodb:27017/project_db")
-        store = PredictionStore(uri)
-    app.extensions["recognizer"] = recognizer
-    app.extensions["prediction_store"] = store
-
-    @app.get("/health")
-    def health():
-        """Report readiness of the loaded models and the database connection."""
-        try:
-            app.extensions["prediction_store"].ping()
-        except PyMongoError:
-            return {"status": "error", "error": "database_unavailable"}, 503
-        return {"status": "ok", "database": "ok"}
-
-    @app.post("/predict")
-    def predict():
-        """Read raw JPEG bytes and return a label, including null for no face."""
-        if request.mimetype != "image/jpeg":
-            return {"error": "unsupported_media_type"}, 415
-        received_at = datetime.now(timezone.utc)
-        try:
-            result = app.extensions["recognizer"].predict(request.get_data())
-            prediction_id = app.extensions["prediction_store"].save_prediction(
-                result, received_at
-            )
-        except InvalidImageError:
-            return {"error": "invalid_image"}, 400
-        except PyMongoError:
-            app.logger.exception("Could not save the analysis record")
-            return {"error": "database_unavailable"}, 503
-        except (InferenceError, cv2.error):
-            app.logger.exception("Expression recognition failed")
-            return {"error": "recognition_failed"}, 500
-        return jsonify({**result, "prediction_id": prediction_id})
-
-    @app.errorhandler(RequestEntityTooLarge)
-    def image_too_large(_error):
-        """Keep oversized request errors in the same JSON response format."""
-        return {"error": "image_too_large"}, 413
-
-    return app
+@app.get("/health")
+def health():
+    """Check that MongoDB can be reached."""
+    try:
+        client.admin.command("ping")
+    except PyMongoError:
+        return {"status": "error", "error": "database_unavailable"}, 503
+    return {"status": "ok", "database": "ok"}
 
 
-def main():
-    """Run the service on the container port used for local development."""
-    create_app().run(
-        host="0.0.0.0",
-        port=int(os.environ.get("PORT", "8000")),
-        debug=False,
-        use_reloader=False,
-    )
+@app.post("/predict")
+def predict():
+    """Accept a JPEG and return its saved prediction."""
+    if request.mimetype != "image/jpeg":
+        return {"error": "unsupported_media_type"}, 415
+    received_at = datetime.now(timezone.utc)
+    try:
+        result = recognize(request.get_data(), detector, classifier)
+        prediction_id = save_prediction(database.predictions, result, received_at)
+    except ValueError:
+        return {"error": "invalid_image"}, 400
+    except PyMongoError:
+        app.logger.exception("Could not save the prediction")
+        return {"error": "database_unavailable"}, 503
+    except (RuntimeError, cv2.error):
+        app.logger.exception("Could not recognize the expression")
+        return {"error": "recognition_failed"}, 500
+    return {**result, "prediction_id": prediction_id}
+
+
+@app.errorhandler(RequestEntityTooLarge)
+def image_too_large(_error):
+    """Return a JSON error for photos over the size limit."""
+    return {"error": "image_too_large"}, 413
 
 
 if __name__ == "__main__":
-    main()
+    # Handle one request at a time because the model objects are shared.
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "8000")), threaded=False)
