@@ -8,8 +8,9 @@ COPY Pipfile Pipfile.lock ./
 
 RUN pipenv install --system --deploy
 
-COPY app.py game_logic.py game_results.py ./
+COPY app.py game_logic.py game_results.py recognition.py ./
 COPY templates/ templates/
+COPY static/ static/
 
 EXPOSE 5000
 

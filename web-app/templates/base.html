@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Face Frame{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='booth.css') }}">
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell topbar">
+      <a class="brand" href="{{ url_for('play') }}"><span class="brand-icon" aria-hidden="true"></span>Face Frame</a>
+      <nav aria-label="Main navigation">
+        {% for endpoint, label in [('play', 'Play'), ('game_history', 'History'), ('index', 'Dashboard')] %}
+        <a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+  </header>
+  {% block content %}{% endblock %}
+</body>
+</html>

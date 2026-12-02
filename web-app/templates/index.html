@@ -1,13 +1,10 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Prediction Dashboard</title>
-</head>
-<body>
+{% extends "base.html" %}
+{% block title %}Prediction Dashboard · Face Frame{% endblock %}
+{% block content %}
+<main class="shell records">
   <h1>Prediction Dashboard</h1>
-  <p>Mock data is used to verify the Flask and MongoDB connection.</p>
+  <p><a class="primary" href="{{ url_for('play') }}">Play Face Frame</a></p>
+  <p>Recent camera predictions, newest first.</p>
 
   {% if error %}
     <p role="alert">{{ error }}</p>
@@ -26,7 +23,7 @@
       <tbody>
         {% for record in records %}
           <tr>
-            <td>{{ record.label }}</td>
+            <td>{{ record.label or "No face" }}</td>
             <td>{{ (record.confidence * 100) | round(1) }}%</td>
             <td>{{ record.captured_at }}</td>
             <td>{{ record.source }}</td>
@@ -37,8 +34,8 @@
 
   {% else %}
     <p>Database connection successful. No records found.</p>
-    <p>Run the seed script to add mock data.</p>
+    <p>Take a photo in the booth to see the first prediction here.</p>
   {% endif %}
 <p><a href="{{ url_for('game_history') }}">View game history</a></p>
-</body>
-</html>
+</main>
+{% endblock %}

@@ -1,13 +1,7 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Game History</title>
-</head>
-<body>
-  <main>
-    <a href="{{ url_for('index') }}">Back to dashboard</a>
+{% extends "base.html" %}
+{% block title %}Game History · Face Frame{% endblock %}
+{% block content %}
+  <main class="shell records">
     <h1>Game History</h1>
 
     {% if error %}
@@ -42,5 +36,4 @@
       {% endif %}
     {% endif %}
   </main>
-</body>
-</html>
+{% endblock %}
