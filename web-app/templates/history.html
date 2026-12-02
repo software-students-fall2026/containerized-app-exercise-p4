@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Game History</title>
+</head>
+<body>
+  <main>
+    <a href="{{ url_for('index') }}">Back to dashboard</a>
+    <h1>Game History</h1>
+
+    {% if error %}
+      <p role="alert">{{ error }}</p>
+    {% else %}
+      <p>Total rounds played: <strong>{{ total_rounds }}</strong></p>
+
+      {% if recent_rounds %}
+        <table>
+          <caption>Recent rounds, newest first</caption>
+          <thead>
+            <tr>
+              <th scope="col">Played at (UTC)</th>
+              <th scope="col">Target expression</th>
+              <th scope="col">Detected expression</th>
+              <th scope="col">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for round in recent_rounds %}
+              <tr>
+                <td>{{ round.played_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+                <td>{{ round.target }}</td>
+                <td>{{ round.detected }}</td>
+                <td>{{ "Success" if round.success else "Miss" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p>No rounds played yet.</p>
+      {% endif %}
+    {% endif %}
+  </main>
+</body>
+</html>
