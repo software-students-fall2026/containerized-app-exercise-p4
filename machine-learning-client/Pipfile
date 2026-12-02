@@ -4,10 +4,16 @@ verify_ssl = true
 name = "pypi"
 
 [packages]
-pylint = "*"
-black = "*"
+flask = "==3.1.3"
+pymongo = "==4.15.5"
+numpy = "==2.2.6"
+opencv-python-headless = "==4.12.0.88"
 
 [dev-packages]
+black = "==23.11.0"
+pylint = "==3.0.2"
+pytest = "==8.4.2"
+pytest-cov = "==7.1.0"
 
 [requires]
 python_version = "3.10"
