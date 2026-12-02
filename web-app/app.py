@@ -37,8 +37,8 @@ def index():
         error=None,
     )
 
-@app.get("/history")
 
+@app.get("/history")
 def game_history():
 
     try:
@@ -53,21 +53,16 @@ def game_history():
         app.logger.exception("Failed to load game history")
 
         return (
-
             render_template(
-
                 "history.html",
                 total_rounds=None,
                 recent_rounds=[],
                 error="Unable to load game history. Please try again.",
             ),
-
             503,
-            
         )
 
     return render_template(
-
         "history.html",
         total_rounds=total_rounds,
         recent_rounds=recent_rounds,
