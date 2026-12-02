@@ -1,3 +1,5 @@
+"""Display prediction records stored in MongoDB."""
+
 import os
 
 from flask import Flask, render_template
@@ -17,18 +19,17 @@ database = client.get_default_database()
 def index():
     """Read the latest predictions and render the dashboard."""
     try:
-        records = list(
-            database.predictions.find()
-            .sort("captured_at", -1)
-            .limit(20)
-        )
+        records = list(database.predictions.find().sort("captured_at", -1).limit(20))
     except PyMongoError:
         app.logger.exception("Failed to query MongoDB")
-        return render_template(
-            "index.html",
-            records=[],
-            error="Unable to read the database. Check MongoDB and its configuration.",
-        ), 503
+        return (
+            render_template(
+                "index.html",
+                records=[],
+                error="Unable to read the database. Check MongoDB and its configuration.",
+            ),
+            503,
+        )
 
     return render_template(
         "index.html",

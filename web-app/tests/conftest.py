@@ -12,7 +12,9 @@ import pytest
 def database():
     """Provide a mock database with an empty query result."""
     mock_database = MagicMock()
-    mock_database.predictions.find.return_value.sort.return_value.limit.return_value = []
+    mock_database.predictions.find.return_value.sort.return_value.limit.return_value = (
+        []
+    )
     return mock_database
 
 
