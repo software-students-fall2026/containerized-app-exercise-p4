@@ -13,7 +13,9 @@ def test_home_displays_records(client, database):
             "source": "mock",
         }
     ]
-    database.predictions.find.return_value.sort.return_value.limit.return_value = records
+    database.predictions.find.return_value.sort.return_value.limit.return_value = (
+        records
+    )
 
     response = client.get("/")
     page = response.get_data(as_text=True)
@@ -55,7 +57,9 @@ def test_home_escapes_record_content(client, database):
             "source": "mock",
         }
     ]
-    database.predictions.find.return_value.sort.return_value.limit.return_value = records
+    database.predictions.find.return_value.sort.return_value.limit.return_value = (
+        records
+    )
 
     response = client.get("/")
     page = response.get_data(as_text=True)
