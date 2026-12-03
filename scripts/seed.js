@@ -1,23 +1,50 @@
 const database = db.getSiblingDB("project_db");
 
-const records = [
+const predictions = [
   {
     _id: "mock-001",
-    label: "cup",
+    label: "happy",
     confidence: 0.94,
-    captured_at: new Date("2026-11-24T14:00:00Z"),
-    source: "mock"
+    face_count: 1,
+    captured_at: new Date("2026-12-02T14:00:00Z"),
+    source: "mock",
+    status: "recognized",
+    model: "mock",
+    detector: "mock"
   },
   {
     _id: "mock-002",
-    label: "book",
+    label: "neutral",
     confidence: 0.88,
-    captured_at: new Date("2026-11-24T14:01:00Z"),
+    face_count: 1,
+    captured_at: new Date("2026-12-02T14:01:00Z"),
+    source: "mock",
+    status: "recognized",
+    model: "mock",
+    detector: "mock"
+  }
+];
+
+const rounds = [
+  {
+    _id: "mock-round-001",
+    target: "happy",
+    detected: "happy",
+    success: true,
+    played_at: new Date("2026-12-02T14:00:00Z"),
+    source: "mock"
+  },
+  {
+    _id: "mock-round-002",
+    target: "surprise",
+    detected: "neutral",
+    success: false,
+    played_at: new Date("2026-12-02T14:01:00Z"),
     source: "mock"
   }
 ];
 
-records.forEach((record) => {
+predictions.forEach((record) => {
   database.predictions.replaceOne(
     { _id: record._id },
     record,
@@ -25,7 +52,16 @@ records.forEach((record) => {
   );
 });
 
-print("Mock records:");
-printjson(
-  database.predictions.find({ source: "mock" }).toArray()
-);
+rounds.forEach((record) => {
+  database.game_rounds.replaceOne(
+    { _id: record._id },
+    record,
+    { upsert: true }
+  );
+});
+
+print("Mock predictions:");
+printjson(database.predictions.find({ source: "mock" }).toArray());
+
+print("Mock rounds:");
+printjson(database.game_rounds.find({ source: "mock" }).toArray());
